@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --color-pitch-950: #06281e;
+  --color-pitch-900: #0b3d2e;
+  --color-pitch-800: #10523e;
+  --color-pitch-700: #166a51;
+  --color-pitch-100: #dff3eb;
+  --color-pitch-50: #f0f9f5;
+  --color-seam-600: #b92b2b;
+  --color-seam-500: #d13838;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+}
+
+.pitch-grid-bg {
+  background-color: #0b3d2e;
+  background-image:
+    radial-gradient(circle at 80% 18%, rgba(22, 106, 81, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 12% 85%, rgba(6, 40, 30, 0.8) 0%, transparent 50%),
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0%,
+      rgba(255, 255, 255, 0.03) 50%,
+      transparent 50%,
+      transparent 100%
+    );
+  background-size: 100% 100%, 100% 100%, 48px 100%;
+}
