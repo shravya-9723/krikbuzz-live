@@ -9,7 +9,10 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "seed": "tsx src/scripts/seedAdmin.ts",
+    "seed:demo": "tsx src/scripts/seedDemoMatch.ts",
     "verify": "tsx src/scripts/verifyApi.ts",
+    "verify:matches": "tsx src/scripts/verifyMatches.ts",
+    "verify:live": "tsx src/scripts/verifyLive.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -28,6 +31,7 @@
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.8",
     "@types/node": "^22.10.5",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }

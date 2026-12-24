@@ -67,9 +67,16 @@ export function DashboardPage({ onNavigate }: { onNavigate: (path: string) => vo
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="rounded-lg border border-amber-300/40 bg-amber-400/20 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/30"
+            >
+              Live Match
+            </button>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${
+              className={`hidden rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide sm:inline-flex ${
                 isAdmin
                   ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/40'
                   : 'bg-emerald-400/20 text-emerald-100 ring-1 ring-emerald-300/30'

@@ -5,6 +5,7 @@ import type {
   TestEndpointResponse,
   User,
 } from '../types/auth';
+import type { MatchBallsResponse, MatchesResponse } from '../types/match';
 import { getStoredToken } from '../utils/storage';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(
@@ -113,5 +114,25 @@ export const authApi = {
 
   async checkAdminRoute(): Promise<ApiResult<TestEndpointResponse>> {
     return request<TestEndpointResponse>('/api/test/admin', { method: 'GET' }, true);
+  },
+};
+
+export const matchApi = {
+  baseUrl: API_BASE_URL,
+
+  async getMatches(): Promise<MatchesResponse> {
+    const { data } = await request<MatchesResponse>('/api/matches', { method: 'GET' }, false);
+    return data;
+  },
+
+  async getMatchBalls(matchId: string, since = 0): Promise<MatchBallsResponse> {
+    const safeMatchId = encodeURIComponent(matchId);
+    const safeSince = Math.max(0, Math.floor(since));
+    const { data } = await request<MatchBallsResponse>(
+      `/api/matches/${safeMatchId}/balls?since=${safeSince}`,
+      { method: 'GET' },
+      false
+    );
+    return data;
   },
 };

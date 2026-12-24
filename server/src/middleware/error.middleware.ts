@@ -40,12 +40,16 @@ export function errorHandler(
     return;
   }
 
-  // MongoDB duplicate key violation (e.g. unique email race condition)
+  // MongoDB duplicate key violation (e.g. unique email, matchId, or match sequence)
   const mongoErr = err as MongoDuplicateKeyError;
   if (mongoErr && mongoErr.code === 11000) {
-    const field = mongoErr.keyPattern ? Object.keys(mongoErr.keyPattern)[0] : 'field';
+    const fields = mongoErr.keyPattern ? Object.keys(mongoErr.keyPattern) : ['field'];
+    const message =
+      fields.length === 1 && fields[0] === 'email'
+        ? 'An account with that email already exists.'
+        : `A record with that ${fields.join(', ')} already exists.`;
     res.status(409).json({
-      error: `An account with that ${field} already exists.`,
+      error: message,
     });
     return;
   }

@@ -191,13 +191,74 @@ cd client && npm run build && npm run preview
   - Response `200 OK`: `{ "message": "Admin-only endpoint access granted.", "user": { ... } }`
   - Errors: `401` missing/invalid token, `403` authenticated fan attempting admin access.
 
+## API Endpoints
+
+### Matches & Live Scoreboard
+
+- **`GET /api/matches`** (Public)
+  - Lists all matches ordered by `createdAt` desc with live scoreboards calculated from persisted `Ball` documents (`runs`, `runsOffBat`, `extras`, `wickets`, `legalBalls`, `totalDeliveries`, `overs` in cricket notation e.g. `5.2`, `runRate`, `lastSequence`).
+
+- **`GET /api/matches/:id/balls?since=0`** (Public)
+  - Returns persisted deliveries for match `:id` with `sequence > since` in strictly ascending order, plus the full current-innings `scoreboard`.
+  - Errors: `400` invalid match ID or non-integer/negative `since`, `404` unknown match.
+
+## Real-Time Streaming Protocol (Socket.IO at `/ws`)
+
+The server uses **Socket.IO v4** (WebSocket + HTTP long-polling fallback) mounted at custom path **`/ws`** (not `/socket.io`) to match the `/ws?matchId=demo&since=<seq>` contract.
+
+### Connection Example (`socket.io-client`)
+
+```ts
+import { io } from 'socket.io-client';
+
+const socket = io('http://localhost:5000', {
+  path: '/ws',
+  query: {
+    matchId: 'demo',
+    since: '0',
+  },
+  auth: {
+    token: '<JWT_TOKEN>',
+  },
+});
+
+socket.on('ball', (msg) => {
+  // { type: 'ball', seq: 1, matchId: 'demo', ball: { ... }, scoreboard: { ... } }
+  console.log(msg.seq, msg.ball, msg.scoreboard);
+});
+
+socket.on('sync_complete', ({ matchId, lastSequence }) => {
+  console.log(`Caught up on ${matchId} at seq ${lastSequence}`);
+});
+```
+
+- **Authentication**: Existing JWT passed in `handshake.auth.token` or `Authorization: Bearer <token>` header. Query-string tokens are intentionally not accepted to prevent token leakage in logs. Unauthenticated, expired, or deleted-user tokens are rejected during handshake.
+- **Query Parameters**:
+  - `matchId` (optional, defaults to `demo`): must match an existing match document.
+  - `since` (optional, defaults to `0`): non-negative integer sequence; server replays all persisted deliveries with `sequence > since` in ascending order.
+- **Server-to-Client Events**:
+  - `ball`: `{ type: "ball", seq: number, matchId: string, ball: BallDTO, scoreboard: ScoreboardDTO }`
+  - `sync_complete`: `{ matchId: string, lastSequence: number }` (sent when replay + buffered live drain finishes)
+  - `stream_error`: `{ error: string }` (sent if replay encounters a server error before disconnecting)
+- **Race-Free Replay**: Each connected socket registers in memory *before* querying MongoDB for replay. Any newly persisted live deliveries broadcast during replay are buffered and drained synchronously after replay with a monotonic `seq > lastSentSeq` guard, preventing lost, duplicate, or out-of-order deliveries.
+- **Automatic Simulator**: When the backend starts, `startBallSimulator()` sets match `demo` to `live` and persists one realistic delivery every **3 seconds** (dot, 1, 2, 3, 4, 6, wide, no-ball, or wicket capped at 10 per innings) to MongoDB *before* broadcasting it. Duplicate concurrent starts are ignored.
+
 ## Running Automated API Verification
 
-With `server/.env` configured, the admin seeded (`npm run seed`), and the backend running (`npm run dev`):
+With `server/.env` configured:
 
 ```bash
 cd server
+
+# Seed demo match idempotently
+npm run seed:demo
+
+# Day 2 Step 1: Match/Ball model, overs, scoreboard, REST verification (12 checks)
+npm run verify:matches
+
+# Day 2 Step 2: Live simulator & authenticated Socket.IO /ws verification (10 checks)
+npm run verify:live
+
+# Day 1 Auth checks (run while `npm run dev` or `npm start` is running)
 npm run verify
 ```
-
-This runs all 10 Day 1 verification checks against the live server and MongoDB Atlas, including role-spoofing prevention and cleanup of the temporary test fan user.

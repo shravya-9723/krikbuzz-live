@@ -2,7 +2,12 @@ import http from 'http';
 import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/db';
 import { loadEnv } from './config/env';
-import { createSocketServer } from './socket';
+import { broadcastBall, createSocketServer } from './socket';
+import {
+  setBallBroadcaster,
+  startBallSimulator,
+  stopBallSimulator,
+} from './services/simulator.service';
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
@@ -13,14 +18,19 @@ async function bootstrap(): Promise<void> {
   const httpServer = http.createServer(app);
   const io = createSocketServer(httpServer);
 
+  setBallBroadcaster(broadcastBall);
+
   httpServer.listen(env.port, () => {
     console.log(
       `Krikbuzz Live server running in ${env.nodeEnv} mode on http://localhost:${env.port}`
     );
+    void startBallSimulator();
   });
 
   const shutdown = async (signal: string) => {
     console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+    await stopBallSimulator();
+    setBallBroadcaster(null);
     io.close();
     httpServer.close(async () => {
       await disconnectDatabase();

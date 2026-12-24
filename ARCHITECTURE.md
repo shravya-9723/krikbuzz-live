@@ -115,9 +115,38 @@ Collection: `users` (Mongoose model: `User` in `server/src/models/User.ts`)
 - **JWT + bcryptjs**: Stateless bearer authentication appropriate for a separate SPA + API architecture; `bcryptjs` avoids native C++ build friction across platforms.
 - **Explicit Manual Validators**: Small, dependency-free validators in `server/src/validators/` keep the Day 1 dependency footprint lean and easy to audit.
 
-## Future Expansion (Beyond Day 1)
+## Real-Time Streaming & Ball Simulator (Day 2)
 
-- Socket.IO JWT handshake authentication when subscribing to match/admin rooms.
-- Live matches, teams, innings, and ball-by-ball commentary Mongoose models.
-- Admin match control console and real-time fan match-centre scoreboard UI.
+```mermaid
+sequenceDiagram
+  actor Fan as Fan Client (socket.io-client)
+  participant IO as Socket.IO Server (/ws)
+  participant Sim as Ball Simulator (3s loop)
+  participant DB as MongoDB Atlas
+
+  Fan->>IO: Connect /ws?matchId=demo&since=4 (auth.token=JWT)
+  IO->>DB: Verify user exists & match exists
+  IO-->>Fan: Handshake accepted (register stream & buffer live)
+  IO->>DB: Query Ball where sequence > 4 (sorted asc)
+  Sim->>DB: Ball.create(seq=7) [persist BEFORE broadcast]
+  Sim->>IO: broadcastBall(seq=7)
+  Note over IO: Client is replaying -> seq=7 buffered
+  DB-->>IO: Replay balls [5, 6, 7]
+  IO-->>Fan: emit('ball', seq=5), emit('ball', seq=6), emit('ball', seq=7)
+  Note over IO: Sync drain buffer with seq > lastSentSeq (7 skipped!)
+  IO-->>Fan: emit('sync_complete', { lastSequence: 7 })
+  Sim->>DB: Ball.create(seq=8)
+  Sim->>IO: broadcastBall(seq=8)
+  IO-->>Fan: emit('ball', seq=8)
+```
+
+- **Transport**: Socket.IO v4 mounted at `path: '/ws'` (WebSocket transport with HTTP long-polling fallback).
+- **Auth**: Handshake middleware verifies HS256 JWT from `auth.token` or `Authorization: Bearer <token>` and confirms user & match exist in MongoDB.
+- **No-Loss / No-Duplicate Guarantee**: Registration happens synchronously prior to `await`ing the replay DB query. Live deliveries during replay are buffered and drained synchronously afterwards using a strict monotonic guard (`msg.seq > state.lastSentSeq`).
+- **Simulator Safety**: `startBallSimulator()` uses both `starting` and `running` guards to prevent duplicate loops (including concurrent calls), chained `setTimeout` (~3s cadence without overlapping DB writes), error trapping so DB blips never crash the server, self-healing resync on `11000`, and `stopBallSimulator()` to drain in-flight ticks cleanly during shutdown or tests.
+
+## Future Expansion (Beyond Day 2 Step 2)
+
+- Frontend live match-centre scoreboard UI connected to `/ws` with automatic reconnect using last received `seq`.
+- Admin match control console and multi-match management.
 - Refresh/revocation strategy or HTTP-only cookie hardening for production deployment.

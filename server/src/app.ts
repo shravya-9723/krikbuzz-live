@@ -5,6 +5,7 @@ import { getClientUrl } from './config/env';
 import healthRouter from './routes/health.routes';
 import authRouter from './routes/auth.routes';
 import testRouter from './routes/test.routes';
+import matchRouter from './routes/match.routes';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 
 export function createApp() {
@@ -30,6 +31,7 @@ export function createApp() {
   app.use('/api', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/test', testRouter);
+  app.use('/api/matches', matchRouter);
 
   // 404 & centralized error handling
   app.use(notFoundHandler);
