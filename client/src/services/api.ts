@@ -5,7 +5,15 @@ import type {
   TestEndpointResponse,
   User,
 } from '../types/auth';
-import type { MatchBallsResponse, MatchesResponse } from '../types/match';
+import type {
+  ChatMessage,
+  ChatMessagesResponse,
+  LeaderboardResponse,
+  MatchBallsResponse,
+  MatchesResponse,
+  Prediction,
+  PredictionBucket,
+} from '../types/match';
 import { getStoredToken } from '../utils/storage';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(
@@ -134,5 +142,58 @@ export const matchApi = {
       false
     );
     return data;
+  },
+};
+
+export const predictionApi = {
+  async submitPrediction(
+    matchId: string,
+    input: { innings: number; over: number; bucket: PredictionBucket }
+  ): Promise<Prediction> {
+    const safeMatchId = encodeURIComponent(matchId);
+    const { data } = await request<{ prediction: Prediction }>(
+      `/api/matches/${safeMatchId}/predictions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      true
+    );
+    return data.prediction;
+  },
+
+  async getLeaderboard(matchId: string): Promise<LeaderboardResponse> {
+    const safeMatchId = encodeURIComponent(matchId);
+    const { data } = await request<LeaderboardResponse>(
+      `/api/matches/${safeMatchId}/leaderboard`,
+      { method: 'GET' },
+      true
+    );
+    return data;
+  },
+};
+
+export const chatApi = {
+  async getMessages(matchId: string, limit = 50): Promise<ChatMessagesResponse> {
+    const safeMatchId = encodeURIComponent(matchId);
+    const { data } = await request<ChatMessagesResponse>(
+      `/api/matches/${safeMatchId}/chat?limit=${limit}`,
+      { method: 'GET' },
+      true
+    );
+    return data;
+  },
+
+  async sendMessage(matchId: string, text: string): Promise<ChatMessage> {
+    const safeMatchId = encodeURIComponent(matchId);
+    const { data } = await request<{ message: ChatMessage }>(
+      `/api/matches/${safeMatchId}/chat`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      },
+      true
+    );
+    return data.message;
   },
 };

@@ -5,6 +5,7 @@ import { Ball, ILLEGAL_EXTRA_TYPES } from './models/Ball';
 import { Match } from './models/Match';
 import { User } from './models/User';
 import { DEMO_MATCH_ID, formatOvers } from './services/match.service';
+import type { ChatMessageDTO } from './services/chat.service';
 import { verifyAuthToken } from './utils/jwt';
 import {
   toBallDTO,
@@ -24,6 +25,15 @@ export interface BallStreamMessage {
   ball: BallDTO;
   scoreboard: ScoreboardDTO;
 }
+
+export interface ChatStreamMessage {
+  type: 'chat';
+  matchId: string;
+  message: ChatMessageDTO;
+}
+
+// Active Socket.IO instance reference used for scoped match-room broadcasts.
+let ioInstance: SocketIOServer | null = null;
 
 interface SocketStreamState {
   socket: Socket;
@@ -110,6 +120,23 @@ export function broadcastBall(message: BallStreamMessage): void {
       state.socket.emit('ball', message);
     }
   }
+}
+
+/**
+ * Broadcasts a persisted fan chat message strictly to clients in that match room.
+ */
+export function broadcastChatMessage(message: ChatMessageDTO): void {
+  if (!ioInstance) {
+    return;
+  }
+
+  const payload: ChatStreamMessage = {
+    type: 'chat',
+    matchId: message.matchId,
+    message,
+  };
+
+  ioInstance.to(`match:${message.matchId}`).emit('chat', payload);
 }
 
 function buildScoreboardSnapshot(
@@ -250,6 +277,7 @@ export function createSocketServer(httpServer: HttpServer): SocketIOServer {
       credentials: true,
     },
   });
+  ioInstance = io;
 
   // Authenticate JWT and validate subscription params before accepting connection.
   io.use(async (socket, next) => {

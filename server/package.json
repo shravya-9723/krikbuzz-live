@@ -13,6 +13,7 @@
     "verify": "tsx src/scripts/verifyApi.ts",
     "verify:matches": "tsx src/scripts/verifyMatches.ts",
     "verify:live": "tsx src/scripts/verifyLive.ts",
+    "verify:day3": "tsx src/scripts/verifyDay3.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

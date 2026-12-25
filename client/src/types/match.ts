@@ -86,3 +86,54 @@ export type ConnectionStatus =
   | 'reconnecting'
   | 'disconnected'
   | 'error';
+
+export type PredictionBucket = '0-5' | '6-10' | '11+';
+
+export interface Prediction {
+  id: string;
+  userId: string;
+  matchId: string;
+  innings: number;
+  over: number;
+  bucket: PredictionBucket;
+  createdAt: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+  correctPredictions: number;
+  scoredPredictions: number;
+  pendingPredictions: number;
+  totalPredictions: number;
+  accuracy: number;
+}
+
+export interface LeaderboardResponse {
+  matchId: string;
+  scoringRule: string;
+  leaderboard: LeaderboardEntry[];
+}
+
+export interface ChatMessage {
+  id: string;
+  matchId: string;
+  userId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ChatMessagesResponse {
+  matchId: string;
+  count: number;
+  messages: ChatMessage[];
+}
+
+export interface ChatStreamMessage {
+  type: 'chat';
+  matchId: string;
+  message: ChatMessage;
+}

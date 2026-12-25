@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CricketLogo } from '../components/AuthLayout';
+import { FanChatPanel } from '../components/FanChatPanel';
 import { LoadingSpinner } from '../components/LoadingSpinner';
+import { PredictionsPanel } from '../components/PredictionsPanel';
 import { StatusBanner } from '../components/StatusBanner';
 import { useAuth } from '../context/AuthContext';
 import { DEMO_MATCH_ID, useLiveMatch } from '../hooks/useLiveMatch';
-import type { ConnectionStatus, MatchStatus } from '../types/match';
+import type { ChatMessage, ConnectionStatus, MatchStatus } from '../types/match';
 import {
   formatBallTime,
   formatDeliveryBadge,
@@ -74,6 +76,12 @@ function getMatchStatusBadge(status: MatchStatus) {
 
 export function LiveMatchPage({ onNavigate }: LiveMatchPageProps) {
   const { user, logout } = useAuth();
+  const [incomingChat, setIncomingChat] = useState<ChatMessage[]>([]);
+
+  const handleChatMessage = useCallback((message: ChatMessage) => {
+    setIncomingChat((prev) => [...prev.slice(-49), message]);
+  }, []);
+
   const {
     match,
     scoreboard,
@@ -87,7 +95,7 @@ export function LiveMatchPage({ onNavigate }: LiveMatchPageProps) {
     notFound,
     reconnect,
     retryInitialLoad,
-  } = useLiveMatch(DEMO_MATCH_ID);
+  } = useLiveMatch(DEMO_MATCH_ID, { onChatMessage: handleChatMessage });
 
   const timelineRef = useRef<HTMLDivElement | null>(null);
 
@@ -444,6 +452,21 @@ export function LiveMatchPage({ onNavigate }: LiveMatchPageProps) {
                 </section>
               </>
             )}
+
+            {/* Day 3: Predictions + Leaderboard & Live Fan Chat */}
+            <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
+              <PredictionsPanel
+                matchId={match.matchId}
+                currentInnings={scoreboard.innings}
+                currentLegalBalls={scoreboard.legalBalls}
+              />
+              <FanChatPanel
+                matchId={match.matchId}
+                currentUserId={user.id}
+                connectionStatus={connectionStatus}
+                incomingMessages={incomingChat}
+              />
+            </div>
           </>
         )}
       </main>

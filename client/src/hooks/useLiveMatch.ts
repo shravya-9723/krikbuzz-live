@@ -4,6 +4,8 @@ import { ApiError, matchApi } from '../services/api';
 import type {
   Ball,
   BallStreamMessage,
+  ChatMessage,
+  ChatStreamMessage,
   ConnectionStatus,
   Match,
   Scoreboard,
@@ -40,7 +42,14 @@ function isAuthErrorMessage(message: string): boolean {
   );
 }
 
-export function useLiveMatch(matchId = DEMO_MATCH_ID): LiveMatchState {
+export interface UseLiveMatchOptions {
+  onChatMessage?: (message: ChatMessage) => void;
+}
+
+export function useLiveMatch(
+  matchId = DEMO_MATCH_ID,
+  options: UseLiveMatchOptions = {}
+): LiveMatchState {
   const [match, setMatch] = useState<Match | null>(null);
   const [scoreboard, setScoreboard] = useState<Scoreboard | null>(null);
   const [latestBall, setLatestBall] = useState<Ball | null>(null);
@@ -59,6 +68,11 @@ export function useLiveMatch(matchId = DEMO_MATCH_ID): LiveMatchState {
   const lastSeqRef = useRef(0);
   const seenSeqsRef = useRef<Set<number>>(new Set());
   const isReconnectingRef = useRef(false);
+  const onChatMessageRef = useRef<UseLiveMatchOptions['onChatMessage']>(options.onChatMessage);
+
+  useEffect(() => {
+    onChatMessageRef.current = options.onChatMessage;
+  }, [options.onChatMessage]);
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -220,6 +234,18 @@ export function useLiveMatch(matchId = DEMO_MATCH_ID): LiveMatchState {
         setMatch((prev) =>
           prev && prev.status !== 'live' ? { ...prev, status: 'live' } : prev
         );
+      });
+
+      socket.on('chat', (payload: ChatStreamMessage) => {
+        if (
+          !mountedRef.current ||
+          payload.type !== 'chat' ||
+          payload.matchId !== matchId ||
+          !payload.message
+        ) {
+          return;
+        }
+        onChatMessageRef.current?.(payload.message);
       });
 
       socket.on('sync_complete', (payload: { matchId: string; lastSequence: number }) => {
