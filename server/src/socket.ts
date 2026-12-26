@@ -4,7 +4,7 @@ import { getClientUrl } from './config/env';
 import { Ball, ILLEGAL_EXTRA_TYPES } from './models/Ball';
 import { Match } from './models/Match';
 import { User } from './models/User';
-import { DEMO_MATCH_ID, formatOvers } from './services/match.service';
+import { DEMO_MATCH_ID, calculateActivePlayers, formatOvers } from './services/match.service';
 import type { ChatMessageDTO } from './services/chat.service';
 import { verifyAuthToken } from './utils/jwt';
 import {
@@ -192,7 +192,9 @@ async function replayMissedBalls(state: SocketStreamState): Promise<void> {
     let totalDeliveries = 0;
     let lastSequence = 0;
 
+    const seenForReplay: BallRecord[] = [];
     for (const ball of allBalls) {
+      seenForReplay.push(ball);
       if (ball.sequence > lastSequence) {
         lastSequence = ball.sequence;
       }
@@ -213,16 +215,19 @@ async function replayMissedBalls(state: SocketStreamState): Promise<void> {
       }
 
       if (ball.sequence > since && ball.sequence > state.lastSentSeq) {
-        const snapshot = buildScoreboardSnapshot(
-          match.currentInnings,
-          runs,
-          runsOffBat,
-          extras,
-          wickets,
-          legalBalls,
-          totalDeliveries,
-          lastSequence
-        );
+        const snapshot: ScoreboardDTO = {
+          ...buildScoreboardSnapshot(
+            match.currentInnings,
+            runs,
+            runsOffBat,
+            extras,
+            Math.min(10, wickets),
+            legalBalls,
+            totalDeliveries,
+            lastSequence
+          ),
+          players: calculateActivePlayers(seenForReplay, match.currentInnings),
+        };
 
         state.lastSentSeq = ball.sequence;
         const message: BallStreamMessage = {

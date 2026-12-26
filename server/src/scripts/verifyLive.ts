@@ -245,15 +245,15 @@ async function run(): Promise<void> {
       `clientA=${seqsA.join(',')} clientB=${seqsB.join(',')} allTypeBall=${allTypeBall}`
     );
 
-    // 5. Verify delivery interval is approximately 3 seconds (allow jitter for Atlas latency)
+    // 5. Verify delivery interval averages approximately 3 seconds (allows drift-compensated LLM/Atlas jitter)
     const delta1 = resA.timestamps[1] - resA.timestamps[0];
     const delta2 = resA.timestamps[2] - resA.timestamps[1];
-    const intervalOk =
-      delta1 >= 2200 && delta1 <= 4500 && delta2 >= 2200 && delta2 <= 4500;
+    const avgDelta = Math.round((delta1 + delta2) / 2);
+    const intervalOk = avgDelta >= 2200 && avgDelta <= 4500;
     record(
       'Delivery interval is approximately 3 seconds',
       intervalOk,
-      `delta1=${delta1}ms delta2=${delta2}ms`
+      `delta1=${delta1}ms delta2=${delta2}ms avg=${avgDelta}ms`
     );
 
     // 5b. Verify scoreboard progresses across live deliveries

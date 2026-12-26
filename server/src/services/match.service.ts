@@ -1,16 +1,34 @@
-import { Ball, ILLEGAL_EXTRA_TYPES, type ExtraType } from '../models/Ball';
+import { Ball, ILLEGAL_EXTRA_TYPES, type DismissalType, type ExtraType } from '../models/Ball';
 import { Match, type IMatch, type MatchStatus, type ITeamInfo } from '../models/Match';
 import { AppError } from '../utils/AppError';
 import {
   toBallDTO,
   toMatchDTO,
+  type ActivePlayersDTO,
   type BallDTO,
   type BallRecord,
+  type BatterStatsDTO,
+  type BowlerStatsDTO,
   type MatchDTO,
+  type PlayerIdentityDTO,
   type ScoreboardDTO,
 } from '../utils/matchDto';
 
 export const DEMO_MATCH_ID = 'demo';
+
+export interface DemoPlayersConfig {
+  batters: readonly [PlayerIdentityDTO, PlayerIdentityDTO];
+  bowler: PlayerIdentityDTO;
+}
+
+// Clearly fictional demo roster — no real player identities.
+export const DEMO_PLAYERS: DemoPlayersConfig = {
+  batters: [
+    { id: 'bat-1', name: 'Aarav Rao' },
+    { id: 'bat-2', name: 'Kabir Mehta' },
+  ],
+  bowler: { id: 'bowl-1', name: 'Rohan Iyer' },
+};
 
 export interface SeedDemoMatchInput {
   matchId?: string;
@@ -28,6 +46,7 @@ export type ScoreboardBallInput = {
   extraType: ExtraType;
   totalRuns: number;
   isWicket: boolean;
+  dismissalType?: DismissalType;
   isLegalDelivery: boolean;
 };
 
@@ -52,6 +71,141 @@ export function countsAsLegalDelivery(
     return false;
   }
   return ball.isLegalDelivery;
+}
+
+/**
+ * Returns true if the runs scored on a delivery cause the batters to cross (odd runs).
+ * - Standard delivery: odd runsOffBat
+ * - Wide: odd additional running extras (extras - 1)
+ * - No-ball: odd runsOffBat
+ * - Bye / Leg-bye: odd extras
+ */
+export function shouldRotateStrikeForRuns(
+  ball: Pick<ScoreboardBallInput, 'extraType' | 'runsOffBat' | 'extras'>
+): boolean {
+  if (ball.extraType === 'wide') {
+    return Math.max(0, ball.extras - 1) % 2 === 1;
+  }
+  if (ball.extraType === 'no-ball') {
+    return ball.runsOffBat % 2 === 1;
+  }
+  if (ball.extraType === 'bye' || ball.extraType === 'leg-bye') {
+    return ball.extras % 2 === 1;
+  }
+  if (ball.extraType === 'penalty') {
+    return false;
+  }
+  return ball.runsOffBat % 2 === 1;
+}
+
+/**
+ * Derives fictional demo batting and bowling statistics and active strike
+ * deterministically by replaying persisted deliveries in ascending sequence order.
+ */
+export function calculateActivePlayers(
+  balls: readonly ScoreboardBallInput[],
+  innings: number,
+  roster: DemoPlayersConfig = DEMO_PLAYERS
+): ActivePlayersDTO {
+  const ordered = [...balls]
+    .filter((b) => b.innings === innings)
+    .sort((a, b) => a.sequence - b.sequence);
+
+  const batters: [
+    { id: string; name: string; runs: number; balls: number; fours: number; sixes: number },
+    { id: string; name: string; runs: number; balls: number; fours: number; sixes: number },
+  ] = [
+    { id: roster.batters[0].id, name: roster.batters[0].name, runs: 0, balls: 0, fours: 0, sixes: 0 },
+    { id: roster.batters[1].id, name: roster.batters[1].name, runs: 0, balls: 0, fours: 0, sixes: 0 },
+  ];
+
+  let strikerIdx: 0 | 1 = 0;
+  let bowlerLegalBalls = 0;
+  let bowlerRunsConceded = 0;
+  let bowlerWickets = 0;
+  let teamWickets = 0;
+
+  for (const ball of ordered) {
+    const striker = batters[strikerIdx];
+
+    // Wides do not count as balls faced by the batter.
+    if (ball.extraType !== 'wide') {
+      striker.balls += 1;
+    }
+
+    // Only runs off the bat credit the batter.
+    striker.runs += ball.runsOffBat;
+    if (ball.runsOffBat === 4) striker.fours += 1;
+    if (ball.runsOffBat === 6) striker.sixes += 1;
+
+    // Bowler accounting.
+    const isLegal = countsAsLegalDelivery(ball);
+    if (isLegal) {
+      bowlerLegalBalls += 1;
+    }
+
+    // Byes, leg-byes, and penalty runs are not charged against the bowler.
+    if (
+      ball.extraType !== 'bye' &&
+      ball.extraType !== 'leg-bye' &&
+      ball.extraType !== 'penalty'
+    ) {
+      bowlerRunsConceded += ball.totalRuns;
+    }
+
+    if (ball.isWicket) {
+      teamWickets += 1;
+      if (ball.dismissalType !== 'run-out' && bowlerWickets < 10 && teamWickets <= 10) {
+        bowlerWickets += 1;
+      }
+    }
+
+    // Rotate striker on odd runs.
+    if (shouldRotateStrikeForRuns(ball)) {
+      strikerIdx = strikerIdx === 0 ? 1 : 0;
+    }
+
+    // Rotate striker at the end of each completed over (6 legal balls).
+    if (isLegal && bowlerLegalBalls % 6 === 0) {
+      strikerIdx = strikerIdx === 0 ? 1 : 0;
+    }
+  }
+
+  const toBatterDto = (
+    raw: (typeof batters)[number],
+    isStriker: boolean
+  ): BatterStatsDTO => ({
+    ...raw,
+    strikeRate:
+      raw.balls === 0 ? 0 : Number(((raw.runs / raw.balls) * 100).toFixed(1)),
+    isStriker,
+  });
+
+  const batter0 = toBatterDto(batters[0], strikerIdx === 0);
+  const batter1 = toBatterDto(batters[1], strikerIdx === 1);
+  const striker = strikerIdx === 0 ? batter0 : batter1;
+  const nonStriker = strikerIdx === 0 ? batter1 : batter0;
+
+  const bowler: BowlerStatsDTO = {
+    id: roster.bowler.id,
+    name: roster.bowler.name,
+    overs: formatOvers(bowlerLegalBalls),
+    legalBalls: bowlerLegalBalls,
+    runsConceded: bowlerRunsConceded,
+    wickets: bowlerWickets,
+    economy:
+      bowlerLegalBalls === 0
+        ? 0
+        : Number((bowlerRunsConceded / (bowlerLegalBalls / 6)).toFixed(2)),
+  };
+
+  return {
+    isFictionalDemo: true,
+    striker,
+    nonStriker,
+    batters: [batter0, batter1],
+    bowler,
+  };
 }
 
 /**
@@ -93,18 +247,20 @@ export function calculateScoreboard(
   }
 
   const runRate = legalBalls === 0 ? 0 : Number((runs / (legalBalls / 6)).toFixed(2));
+  const players = calculateActivePlayers(balls, innings);
 
   return {
     innings,
     runs,
     runsOffBat,
     extras,
-    wickets,
+    wickets: Math.min(10, wickets),
     legalBalls,
     totalDeliveries,
     overs: formatOvers(legalBalls),
     runRate,
     lastSequence,
+    players,
   };
 }
 
