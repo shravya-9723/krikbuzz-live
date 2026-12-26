@@ -2,6 +2,17 @@
 
 **Krikbuzz Live** is a full-stack real-time cricket match centre featuring JWT authentication and RBAC, MongoDB-backed ball-by-ball simulation, race-free Socket.IO streaming with reconnect replay, over-runs predictions and leaderboard, moderated live fan chat, DB-grounded AI commentary & match Q&A, and admin simulator controls.
 
+## Live Demo
+
+- **Frontend:** https://krikbuzz-kqum1za55-shravyas-projects-2786a280.vercel.app/
+- **Login / Signup:** https://krikbuzz-kqum1za55-shravyas-projects-2786a280.vercel.app/login
+- **Backend API:** https://krikbuzz-live-h42r.onrender.com
+- **Health Check:** https://krikbuzz-live-h42r.onrender.com/api/health
+
+The frontend is deployed on Vercel, the backend on Render, and the database is hosted on MongoDB Atlas.
+
+Create a fan account using the signup page to explore the application. Admin functionality requires a separately seeded admin account.
+
 ## Features
 
 - **Authentication & RBAC (Day 1)**: Signup (forced `fan` role), login, `bcryptjs` hashing (cost 12), HS256 JWT auth, protected fan & admin endpoints, and secure env-driven admin seeding.
@@ -97,6 +108,81 @@ Open **`http://localhost:5173`**.
 | `npm run preview` | Preview production build locally |
 | `npm run typecheck` | Run `tsc --noEmit -p tsconfig.app.json` |
 
+## Application Walkthrough
+
+### 1. Authentication & Authorization
+- Register a new fan account and log in.
+- Explain JWT-based authentication and role-based access control (RBAC).
+- Signup always assigns the `fan` role.
+- Admin-only endpoints are protected by backend authorization middleware.
+
+### 2. Live Match Centre
+- Open the demo match.
+- View the live scoreboard and ball-by-ball timeline.
+- New deliveries are generated automatically every 3 seconds.
+- Each delivery is persisted in MongoDB before being broadcast to connected clients.
+
+### 3. Real-Time Streaming & Reconnection
+- Explain the Socket.IO connection using the `/ws` path.
+- Every delivery has a monotonically increasing sequence number.
+- Clients use the `since` parameter to request missed deliveries after reconnecting.
+- REST catch-up, event buffering, and sequence-based deduplication help prevent missed or duplicate deliveries.
+
+### 4. Predictions & Leaderboard
+- Submit an over-runs prediction using one of three buckets:
+  - `0-5`
+  - `6-10`
+  - `11+`
+- Explain database-enforced prediction uniqueness.
+- Show the leaderboard and explain the deterministic scoring mechanism.
+
+### 5. Live Fan Chat & Moderation
+- Send a message in the match chat.
+- Explain match-scoped Socket.IO rooms.
+- Messages are moderated before persistence.
+- Explain how match-room isolation prevents messages from leaking between matches.
+
+### 6. AI Commentary & Match Q&A
+- Show AI commentary associated with match deliveries.
+- Ask a question about the current match.
+- Explain how persisted MongoDB match statistics are retrieved to provide grounded answers.
+- Unavailable statistics are explicitly identified instead of being invented.
+- Deterministic fallback responses are available when an external AI API key is not configured.
+
+### 7. Admin Simulator Controls
+- Demonstrate the admin simulator control panel using an admin account.
+- Explain the available actions:
+  - `start` – Start the simulator.
+  - `tick` – Generate a delivery manually.
+  - `stop` – Stop the simulator.
+  - `status` – Check simulator status.
+- Fan accounts receive `403 Forbidden` when accessing admin-only operations.
+
+### 8. Deployment & Architecture
+- Frontend: Vercel
+- Backend: Render
+- Database: MongoDB Atlas
+- Authentication: JWT and bcryptjs
+- Real-time communication: Socket.IO
+- AI integration: Gemini or OpenAI-compatible API with deterministic fallbacks.
+
+## Key Engineering Decisions
+
+- **Data consistency:** Persist each delivery before broadcasting it.
+- **Reconnect reliability:** Use sequence numbers and replay missed events.
+- **Duplicate prevention:** Enforce unique sequence numbers and prediction constraints.
+- **AI reliability:** Ground match answers in persisted database records.
+- **Security:** Enforce authentication, RBAC, validation, and moderation on the backend.
+- **Scalability:** Redis Pub/Sub or a Socket.IO Redis adapter can support multiple backend instances in a future horizontally scaled deployment.
+
+## Future Improvements
+
+- Integration with a real-time cricket data provider.
+- Detailed player profiles and batting/bowling statistics.
+- Redis-based Socket.IO horizontal scaling.
+- Caching and database read optimization.
+- Comprehensive automated integration and load testing.
+
 ## API Endpoints
 
 | Method | Path | Auth | Description |
@@ -154,6 +240,17 @@ Deployment configs are included ([render.yaml](file:///c:/Users/shrav/OneDrive/D
 ### 3. Deploy Frontend (Vercel)
 1. In Vercel → **Add New Project** → import this GitHub repository.
 2. Set **Root Directory** to `client`.
-3. Build Command: `npm run build`, Output Directory: `dist` (`client/vercel.json` handles SPA rewrites).
+3. Build Command: `npm install --include=dev && npm run build`, Output Directory: `dist` (`client/vercel.json` handles SPA rewrites).
 4. Add environment variable: `VITE_API_URL=https://<your-backend-url>`.
 5. Deploy, then copy the live Vercel URL back into Render's `CLIENT_URL` env var and redeploy backend so CORS & Socket.IO accept the production origin.
+
+---
+
+## Author
+
+**Shravya Palegarthuli**  
+  Project Creator
+
+**Contribution:** End-to-end development, including frontend, backend, database design, authentication, real-time streaming, AI integration, testing, and deployment.
+
+**GitHub:** https://github.com/shravya-9723
