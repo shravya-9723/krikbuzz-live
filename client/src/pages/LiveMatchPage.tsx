@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AdminControlsPanel } from '../components/AdminControlsPanel';
+import { AskAiPanel } from '../components/AskAiPanel';
 import { CricketLogo } from '../components/AuthLayout';
 import { FanChatPanel } from '../components/FanChatPanel';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -271,6 +273,10 @@ export function LiveMatchPage({ onNavigate }: LiveMatchPageProps) {
                   </span>
                 </div>
 
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-amber-400/15 px-2 py-0.5 text-[11px] font-medium text-amber-200 ring-1 ring-amber-300/25">
+                  Fictional Demo Simulation &middot; Synthetic Players &amp; Scores
+                </p>
+
                 {/* Teams Title */}
                 <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">
                   {match.teamA.name}{' '}
@@ -327,6 +333,63 @@ export function LiveMatchPage({ onNavigate }: LiveMatchPageProps) {
                     </dd>
                   </div>
                 </dl>
+
+                {/* Fictional Demo Batters & Bowler */}
+                {scoreboard.players && (
+                  <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-white/15 pt-4 sm:grid-cols-2">
+                    <div className="rounded-xl border border-white/10 bg-white/10 px-3.5 py-2.5 text-xs">
+                      <p className="mb-1.5 text-[10px] font-semibold tracking-wider text-emerald-100/75 uppercase">
+                        Batters (Fictional)
+                      </p>
+                      <div className="space-y-1.5">
+                        {scoreboard.players.batters.map((batter) => (
+                          <div
+                            key={batter.id}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5 font-medium text-white">
+                              <span className="truncate">{batter.name}</span>
+                              {batter.isStriker && (
+                                <span className="shrink-0 rounded bg-amber-400 px-1 py-0.2 text-[9px] font-bold text-slate-950 uppercase">
+                                  * Strike
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 font-mono text-xs tabular-nums text-emerald-50">
+                              <strong className="font-bold text-white">{batter.runs}</strong> ({batter.balls})
+                              <span className="ml-1.5 text-[10px] text-emerald-100/75">
+                                SR {batter.strikeRate.toFixed(1)}
+                              </span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-white/10 bg-white/10 px-3.5 py-2.5 text-xs">
+                      <p className="mb-1.5 text-[10px] font-semibold tracking-wider text-emerald-100/75 uppercase">
+                        Current Bowler (Fictional)
+                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-white">
+                          {scoreboard.players.bowler.name}
+                        </span>
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-emerald-50">
+                          {scoreboard.players.bowler.overs}-{scoreboard.players.bowler.runsConceded}-
+                          <strong className="font-bold text-amber-300">
+                            {scoreboard.players.bowler.wickets}
+                          </strong>
+                          <span className="ml-1.5 text-[10px] text-emerald-100/75">
+                            Econ {scoreboard.players.bowler.economy.toFixed(2)}
+                          </span>
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[10px] text-emerald-100/70">
+                        Overs-Runs-Wickets &middot; Excludes byes &amp; leg-byes from runs conceded
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
 
@@ -384,6 +447,15 @@ export function LiveMatchPage({ onNavigate }: LiveMatchPageProps) {
                       {formatBallTime(latestBall.timestamp)}
                     </span>
                   </div>
+
+                  {latestBall.commentary && (
+                    <div className="mt-3.5 flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+                      <p>{latestBall.commentary}</p>
+                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-pitch-800 ring-1 ring-slate-200 uppercase">
+                        {latestBall.commentarySource === 'llm' ? 'AI' : 'Auto'}
+                      </span>
+                    </div>
+                  )}
                 </section>
 
                 {/* Horizontal Ball-by-Ball Chips (Mobile-Friendly) */}
@@ -452,6 +524,12 @@ export function LiveMatchPage({ onNavigate }: LiveMatchPageProps) {
                 </section>
               </>
             )}
+
+            {/* Day 4: Admin Simulator Controls (admin role only) */}
+            {isAdmin && <AdminControlsPanel matchId={match.matchId} />}
+
+            {/* Day 4: DB-Grounded Ask AI Match Assistant */}
+            <AskAiPanel matchId={match.matchId} />
 
             {/* Day 3: Predictions + Leaderboard & Live Fan Chat */}
             <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">

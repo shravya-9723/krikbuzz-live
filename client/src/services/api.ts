@@ -6,6 +6,7 @@ import type {
   User,
 } from '../types/auth';
 import type {
+  AskMatchResponse,
   ChatMessage,
   ChatMessagesResponse,
   LeaderboardResponse,
@@ -13,6 +14,8 @@ import type {
   MatchesResponse,
   Prediction,
   PredictionBucket,
+  SimulateAction,
+  SimulateResponse,
 } from '../types/match';
 import { getStoredToken } from '../utils/storage';
 
@@ -195,5 +198,38 @@ export const chatApi = {
       true
     );
     return data.message;
+  },
+};
+
+export const aiApi = {
+  async askMatch(matchId: string, question: string): Promise<AskMatchResponse> {
+    const safeMatchId = encodeURIComponent(matchId);
+    const { data } = await request<AskMatchResponse>(
+      `/api/matches/${safeMatchId}/ask`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ question }),
+      },
+      true
+    );
+    return data;
+  },
+};
+
+export const adminApi = {
+  async simulateMatch(
+    matchId: string,
+    action: SimulateAction = 'start'
+  ): Promise<SimulateResponse> {
+    const safeMatchId = encodeURIComponent(matchId);
+    const { data } = await request<SimulateResponse>(
+      `/api/matches/${safeMatchId}/simulate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      },
+      true
+    );
+    return data;
   },
 };

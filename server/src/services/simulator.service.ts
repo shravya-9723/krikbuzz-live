@@ -1,7 +1,14 @@
 import { Ball, type DismissalType, type ExtraType } from '../models/Ball';
 import { Match } from '../models/Match';
-import { DEMO_MATCH_ID, calculateScoreboard, seedDemoMatch } from './match.service';
-import { toBallDTO, type BallRecord, type ScoreboardDTO } from '../utils/matchDto';
+import {
+  DEMO_MATCH_ID,
+  calculateActivePlayers,
+  calculateScoreboard,
+  formatOvers,
+  seedDemoMatch,
+} from './match.service';
+import { generateBallCommentary } from './ai.service';
+import { toBallDTO, type BallDTO, type BallRecord, type ScoreboardDTO } from '../utils/matchDto';
 import type { BallStreamMessage } from '../socket';
 
 export const DEFAULT_INTERVAL_MS = 3000;
@@ -43,12 +50,14 @@ interface SimulatorState {
   running: boolean;
   starting: boolean;
   matchId: string;
+  matchName: string;
   intervalMs: number;
   timer: NodeJS.Timeout | null;
   inFlightTick: Promise<void> | null;
   broadcaster: BallBroadcaster | null;
   currentInnings: number;
   nextSequence: number;
+  runsInInnings: number;
   legalBallsInInnings: number;
   wicketsInInnings: number;
   emittedCount: number;
@@ -58,12 +67,14 @@ const state: SimulatorState = {
   running: false,
   starting: false,
   matchId: DEMO_MATCH_ID,
+  matchName: 'India vs Australia',
   intervalMs: DEFAULT_INTERVAL_MS,
   timer: null,
   inFlightTick: null,
   broadcaster: null,
   currentInnings: 1,
   nextSequence: 1,
+  runsInInnings: 0,
   legalBallsInInnings: 0,
   wicketsInInnings: 0,
   emittedCount: 0,
@@ -224,19 +235,56 @@ async function syncStateFromDatabase(): Promise<void> {
 
   const scoreboard = calculateScoreboard(allBalls, match.currentInnings);
 
+  state.matchName = `${match.teamA.name} vs ${match.teamB.name}`;
   state.currentInnings = match.currentInnings;
   state.nextSequence = scoreboard.lastSequence + 1;
+  state.runsInInnings = scoreboard.runs;
   state.legalBallsInInnings = scoreboard.legalBalls;
   state.wicketsInInnings = scoreboard.wickets;
 }
 
-async function persistAndBroadcastNextBall(): Promise<void> {
+async function persistAndBroadcastNextBall(): Promise<{
+  ball: BallDTO;
+  scoreboard: ScoreboardDTO;
+}> {
   const over = Math.floor(state.legalBallsInInnings / 6);
   const ballInOver = (state.legalBallsInInnings % 6) + 1;
   const sequence = state.nextSequence;
   const outcome = generateDeliveryOutcome(state.wicketsInInnings);
 
-  // 1. Persist to MongoDB BEFORE broadcasting to any connected client.
+  const projectedRuns = state.runsInInnings + outcome.totalRuns;
+  const projectedWickets = state.wicketsInInnings + (outcome.isWicket ? 1 : 0);
+  const projectedLegalBalls = state.legalBallsInInnings + (outcome.isLegalDelivery ? 1 : 0);
+  const projectedRunRate =
+    projectedLegalBalls === 0
+      ? 0
+      : Number((projectedRuns / (projectedLegalBalls / 6)).toFixed(2));
+
+  // Generate grounded commentary (LLM with rate-limit guard & deterministic fallback).
+  const commentary = await generateBallCommentary({
+    matchName: state.matchName,
+    innings: state.currentInnings,
+    over,
+    ball: ballInOver,
+    runsOffBat: outcome.runsOffBat,
+    extras: outcome.extras,
+    extraType: outcome.extraType,
+    totalRuns: outcome.totalRuns,
+    isWicket: outcome.isWicket,
+    dismissalType: outcome.dismissalType,
+    isLegalDelivery: outcome.isLegalDelivery,
+    score: `${projectedRuns}/${projectedWickets}`,
+    overs: formatOvers(projectedLegalBalls),
+    runRate: projectedRunRate,
+  });
+
+  // Determine current striker, non-striker, and bowler from persisted deliveries.
+  const preBalls = await Ball.find({ matchId: state.matchId })
+    .sort({ sequence: 1 })
+    .lean<BallRecord[]>();
+  const currentPlayers = calculateActivePlayers(preBalls, state.currentInnings);
+
+  // 1. Persist ball + player IDs + commentary to MongoDB BEFORE broadcasting to any connected client.
   const created = await Ball.create({
     matchId: state.matchId,
     sequence,
@@ -250,11 +298,17 @@ async function persistAndBroadcastNextBall(): Promise<void> {
     isWicket: outcome.isWicket,
     dismissalType: outcome.dismissalType,
     isLegalDelivery: outcome.isLegalDelivery,
+    strikerId: currentPlayers.striker.id,
+    nonStrikerId: currentPlayers.nonStriker.id,
+    bowlerId: currentPlayers.bowler.id,
+    commentary: commentary.text,
+    commentarySource: commentary.source,
     timestamp: new Date(),
   });
 
   // Update in-memory counters only after successful persistence.
   state.nextSequence = sequence + 1;
+  state.runsInInnings = projectedRuns;
   if (outcome.isLegalDelivery) {
     state.legalBallsInInnings += 1;
   }
@@ -268,17 +322,20 @@ async function persistAndBroadcastNextBall(): Promise<void> {
     .sort({ sequence: 1 })
     .lean<BallRecord[]>();
   const scoreboard: ScoreboardDTO = calculateScoreboard(allBalls, state.currentInnings);
+  const ballDto = toBallDTO(created);
 
-  // 3. Broadcast persisted ball event.
+  // 3. Broadcast persisted ball event (includes persisted commentary).
   if (state.broadcaster) {
     state.broadcaster({
       type: 'ball',
       seq: created.sequence,
       matchId: state.matchId,
-      ball: toBallDTO(created),
+      ball: ballDto,
       scoreboard,
     });
   }
+
+  return { ball: ballDto, scoreboard };
 }
 
 function scheduleNextTick(delayMs: number): void {
@@ -314,7 +371,9 @@ function scheduleNextTick(delayMs: number): void {
         state.inFlightTick = null;
         if (state.running) {
           const elapsed = Date.now() - tickStart;
-          scheduleNextTick(Math.max(0, state.intervalMs - elapsed));
+          // Enforce a sensible minimum gap so slow DB/LLM ticks never burst back-to-back balls.
+          const minGapMs = Math.min(state.intervalMs, 2200);
+          scheduleNextTick(Math.max(minGapMs, state.intervalMs - elapsed));
         }
       }
     })();
@@ -390,6 +449,51 @@ export async function stopBallSimulator(): Promise<void> {
   }
 
   console.log('Ball simulator stopped.');
+}
+
+/**
+ * Safely triggers exactly one simulated delivery for a match (admin control).
+ * Waits for any in-flight tick so sequence numbers remain strictly monotonic.
+ */
+export async function triggerSingleDelivery(matchId: string): Promise<{
+  ball: BallDTO;
+  scoreboard: ScoreboardDTO;
+  status: SimulatorStatus;
+}> {
+  if (state.inFlightTick) {
+    await state.inFlightTick;
+  }
+
+  const prevMatchId = state.matchId;
+  const needResync = prevMatchId !== matchId || state.nextSequence === 1;
+  if (prevMatchId !== matchId) {
+    state.matchId = matchId;
+  }
+
+  let result: { ball: BallDTO; scoreboard: ScoreboardDTO } | undefined;
+  const work = (async () => {
+    if (needResync || !state.running) {
+      await syncStateFromDatabase();
+    }
+    result = await persistAndBroadcastNextBall();
+  })();
+
+  state.inFlightTick = work;
+  try {
+    await work;
+  } finally {
+    state.inFlightTick = null;
+    if (state.running && prevMatchId !== matchId) {
+      state.matchId = prevMatchId;
+      await syncStateFromDatabase();
+    }
+  }
+
+  return {
+    ball: result!.ball,
+    scoreboard: result!.scoreboard,
+    status: getSimulatorStatus(),
+  };
 }
 
 export function getSimulatorStatus(): SimulatorStatus {

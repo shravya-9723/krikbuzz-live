@@ -14,6 +14,8 @@
     "verify:matches": "tsx src/scripts/verifyMatches.ts",
     "verify:live": "tsx src/scripts/verifyLive.ts",
     "verify:day3": "tsx src/scripts/verifyDay3.ts",
+    "verify:day4": "tsx src/scripts/verifyDay4.ts",
+    "verify:players": "tsx src/scripts/verifyPlayers.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

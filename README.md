@@ -1,264 +1,159 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre built for a Full Stack Developer assessment.
+**Krikbuzz Live** is a full-stack real-time cricket match centre featuring JWT authentication and RBAC, MongoDB-backed ball-by-ball simulation, race-free Socket.IO streaming with reconnect replay, over-runs predictions and leaderboard, moderated live fan chat, DB-grounded AI commentary & match Q&A, and admin simulator controls.
 
-This repository currently contains the **Day 1 Foundation and Authentication** milestone: a separated React/TypeScript frontend, an Express/TypeScript + Socket.IO backend connected to MongoDB Atlas, JWT authentication with `bcryptjs` password hashing, role-based access control (`fan` and `admin`), and a secure environment-driven admin seed script. Match centre scoring and live commentary features are intentionally deferred to upcoming days.
+## Features
+
+- **Authentication & RBAC (Day 1)**: Signup (forced `fan` role), login, `bcryptjs` hashing (cost 12), HS256 JWT auth, protected fan & admin endpoints, and secure env-driven admin seeding.
+- **Match & Ball Ledger + Live Streaming (Day 2)**: Mongoose `Match` & `Ball` models with unique `(matchId, sequence)`, cricket overs notation (`5.2`), wides/no-balls excluded from legal deliveries, automatic 3-second `demo` simulator persisting before broadcasting, and Socket.IO v4 at `/ws` with race-free replay + live buffering.
+- **Mobile-First Live Match Centre (Day 2)**: Responsive scoreboard (`390px` mobile-ready), live delivery timeline (auto-scrolls to newest ball), connection/reconnection status, REST catch-up on reconnect, deduplication by sequence number, loading/empty/error states.
+- **Over Predictions & Leaderboard (Day 3)**: Predict `0-5`, `6-10`, or `11+` runs per innings/over with DB-enforced uniqueness (`409 Conflict`) and deterministic scoring (`10 pts` exact match once an over completes).
+- **Live Fan Chat & Moderation (Days 3–4)**: Persistent match-scoped chat rooms over Socket.IO with zero cross-match leakage, duplicate protection, and pre-persistence moderation blocking abuse/hate/threats while allowing normal cricket criticism.
+- **AI Commentary & Match Q&A (Day 4)**: Grounded live commentary persisted with deliveries (cost-gated to high-impact balls + deterministic fallback), plus `POST /api/matches/:id/ask` answering strictly from persisted MongoDB stats and flagging unavailable fields without hallucinating.
+- **Admin Simulator Controls (Day 4)**: Admin-only `POST /api/matches/:id/simulate` (`start`, `tick`, `stop`, `status`) returning `403` to fans, plus an admin-only UI control card.
 
 ## Technology Stack
 
-**Frontend (`client/`)**
-- React 18
-- TypeScript
-- Vite
-- Tailwind CSS v4
-
-**Backend (`server/`)**
-- Node.js
-- Express.js
-- TypeScript
-- Socket.IO (attached to the HTTP server, ready for live match events)
-- Helmet, CORS
-
-**Database & Auth**
-- MongoDB Atlas
-- Mongoose
-- JSON Web Tokens (`jsonwebtoken`, HS256)
-- `bcryptjs`
+- **Frontend (`client/`)**: React 18, TypeScript, Vite 6, Tailwind CSS v4, `socket.io-client`
+- **Backend (`server/`)**: Node.js, Express 4, TypeScript, Socket.IO v4, Helmet, CORS
+- **Database & Auth**: MongoDB Atlas, Mongoose 9, JWT (`jsonwebtoken`), `bcryptjs`
+- **AI (Optional)**: Native `fetch` to Google Gemini (`gemini-3.5-flash-lite`) or OpenAI-compatible API, with safe deterministic fallbacks when no key is set
 
 ## Project Structure
 
 ```text
 krikbuzz-live/
-├── client/                  # React + Vite + Tailwind frontend
+├── client/                  # React + Vite + Tailwind frontend (vercel.json included)
 ├── server/                  # Express + TypeScript + Socket.IO backend
-├── .env.example             # Reference list of all env variables
-├── .gitignore               # Excludes node_modules, .env files, build output
-├── README.md                # Setup, usage, and API reference
-└── ARCHITECTURE.md          # Architecture diagram, auth flow, data model
+├── render.yaml              # Render blueprint for backend deployment
+├── .env.example             # Complete safe environment template
+├── .gitignore               # Excludes node_modules, .env, build artifacts
+├── README.md                # Setup, API docs, deployment guide
+├── ARCHITECTURE.md          # Diagrams, flows, data models, walkthrough points
+├── AI_USAGE.md              # AI provider, grounding, moderation, fallbacks
+└── TEST_LOG.md              # Actual executed commands and test outputs
 ```
 
 ## Prerequisites
 
-- Node.js 18+ (tested with Node.js v24)
+- Node.js 18+ (tested with Node.js `v24.11.1`)
 - npm 9+
 - A MongoDB Atlas cluster (or compatible MongoDB instance)
+- Optional: Gemini or OpenAI API key for LLM-enhanced commentary/Q&A/moderation
 
-## Installation
-
-Install dependencies separately in `server/` and `client/`:
+## Local Setup
 
 ```bash
-cd server
-npm install
+# 1. Install dependencies
+cd server && npm install
+cd ../client && npm install
 
-cd ../client
-npm install
+# 2. Configure environment files (never commit .env!)
+cp server/.env.example server/.env
+cp client/.env.example client/.env
 ```
 
-## Environment Variables
-
-Copy each example file to `.env` and fill in real values. **Never commit `.env` files or secrets to Git.**
-
-### Backend (`server/.env`)
-
-Copy `server/.env.example` to `server/.env`:
-
-| Variable | Required | Description | Example |
-| --- | --- | --- | --- |
-| `PORT` | No | Port for the HTTP/Socket.IO server (default `5000`) | `5000` |
-| `NODE_ENV` | No | Runtime mode (`development` / `production`) | `development` |
-| `MONGODB_URI` | Yes | MongoDB Atlas connection string | `mongodb+srv://<user>:<pass>@<cluster>/krikbuzz-live?retryWrites=true&w=majority` |
-| `JWT_SECRET` | Yes | Secret used to sign and verify HS256 JWTs (32+ random chars recommended) | `<generated-secret>` |
-| `JWT_EXPIRES_IN` | No | Token expiration duration (default `7d`) | `7d` |
-| `CLIENT_URL` | No | Allowed frontend origin for CORS and Socket.IO (default `http://localhost:5173`) | `http://localhost:5173` |
-| `ADMIN_NAME` | Seed only | Display name for the seeded admin account | `Krikbuzz Admin` |
-| `ADMIN_EMAIL` | Seed only | Email address for the seeded admin account | `admin@example.com` |
-| `ADMIN_PASSWORD` | Seed only | Strong password for the seeded admin account | `<strong-password>` |
-
-### Frontend (`client/.env`)
-
-Copy `client/.env.example` to `client/.env`:
-
-| Variable | Required | Description | Example |
-| --- | --- | --- | --- |
-| `VITE_API_URL` | No | Base URL of the backend API (default `http://localhost:5000`) | `http://localhost:5000` |
-
-Only non-secret public configuration belongs in `client/.env`. Never place database URIs, JWT secrets, or admin passwords in the frontend.
-
-## Seeding the Initial Admin Account
-
-Public signup **always** creates users with the `fan` role and ignores any client-supplied `role` field.
-
-To create the initial admin account securely using `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` from `server/.env`:
+Fill in `MONGODB_URI`, a strong 32+ char `JWT_SECRET`, and `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `server/.env`. Leave `GEMINI_API_KEY` blank to run on safe deterministic fallbacks.
 
 ```bash
+# 3. Seed initial admin account and demo match (idempotent)
 cd server
 npm run seed
-```
+npm run seed:demo
 
-The seed script is idempotent: if an admin account with `ADMIN_EMAIL` already exists, it logs a message and exits cleanly without modifying it. If a non-admin user already owns that email, it refuses to escalate the role automatically.
-
-## Running the Application
-
-Run the backend and frontend in separate terminals:
-
-**Terminal 1 — Backend**
-```bash
+# 4. Run backend (Terminal 1)
 cd server
 npm run dev
-```
 
-The backend listens on `http://localhost:5000` (with Socket.IO attached to the same HTTP server).
-
-**Terminal 2 — Frontend**
-```bash
+# 5. Run frontend (Terminal 2)
 cd client
 npm run dev
 ```
 
-The frontend runs on `http://localhost:5173`.
+Open **`http://localhost:5173`**.
 
-### Production Build Commands
+## Scripts
 
-```bash
-# Backend
-cd server && npm run build && npm start
+### Backend (`server/`)
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Start development server with `tsx watch` |
+| `npm run build` | Compile TypeScript to `dist/` |
+| `npm start` | Run compiled production server (`node dist/index.js`) |
+| `npm run typecheck` | Run `tsc --noEmit` |
+| `npm run seed` | Seed initial admin user from `ADMIN_*` env vars |
+| `npm run seed:demo` | Idempotently seed the `demo` match |
+| `npm run verify` | Day 1 Auth checks (run while server is listening) |
+| `npm run verify:matches` | Day 2 Step 1 Match/Ball model & REST checks |
+| `npm run verify:live` | Day 2 Step 2 Simulator & `/ws` Socket.IO checks |
+| `npm run verify:day3` | Day 3 Predictions, Leaderboard, Chat & room-isolation checks |
+| `npm run verify:day4` | Day 4 AI Q&A, Moderation, Admin RBAC & fallback checks |
 
-# Frontend
-cd client && npm run build && npm run preview
-```
-
-## API Endpoints
-
-### Health
-
-- **`GET /api/health`** (Public)
-  - Response `200 OK`:
-    ```json
-    { "status": "ok" }
-    ```
-
-### Authentication
-
-- **`POST /api/auth/signup`** (Public)
-  - Request:
-    ```json
-    {
-      "name": "Test Fan",
-      "email": "fan@example.com",
-      "password": "Password123!"
-    }
-    ```
-  - Password policy: 8–128 characters with at least one uppercase letter, one lowercase letter, one number, and one special character.
-  - Response `201 Created`:
-    ```json
-    {
-      "token": "JWT_TOKEN",
-      "user": {
-        "id": "USER_ID",
-        "name": "Test Fan",
-        "email": "fan@example.com",
-        "role": "fan"
-      }
-    }
-    ```
-  - Errors: `400` validation failure, `409` duplicate email.
-
-- **`POST /api/auth/login`** (Public)
-  - Request:
-    ```json
-    {
-      "email": "fan@example.com",
-      "password": "Password123!"
-    }
-    ```
-  - Response `200 OK`: same shape as signup.
-  - Errors: `400` validation failure, `401` invalid credentials.
-
-- **`GET /api/auth/me`** (Protected: `fan` or `admin`)
-  - Header: `Authorization: Bearer <JWT_TOKEN>`
-  - Response `200 OK`: `{ "user": { "id", "name", "email", "role" } }`
-
-### Role Authorization Test Endpoints
-
-- **`GET /api/test/protected`** (Protected: `fan` or `admin`)
-  - Header: `Authorization: Bearer <JWT_TOKEN>`
-  - Response `200 OK`: `{ "message": "Protected fan endpoint access granted.", "user": { ... } }`
-  - Errors: `401` missing/invalid token.
-
-- **`GET /api/test/admin`** (Protected: `admin` only)
-  - Header: `Authorization: Bearer <JWT_TOKEN>`
-  - Response `200 OK`: `{ "message": "Admin-only endpoint access granted.", "user": { ... } }`
-  - Errors: `401` missing/invalid token, `403` authenticated fan attempting admin access.
+### Frontend (`client/`)
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Start Vite dev server on port `5173` |
+| `npm run build` | Typecheck + Vite production build to `dist/` |
+| `npm run preview` | Preview production build locally |
+| `npm run typecheck` | Run `tsc --noEmit -p tsconfig.app.json` |
 
 ## API Endpoints
 
-### Matches & Live Scoreboard
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | Public | Health check (`{"status":"ok"}`) |
+| `POST` | `/api/auth/signup` | Public | Register fan account (forces `role: "fan"`) |
+| `POST` | `/api/auth/login` | Public | Sign in and return `{ token, user }` |
+| `GET` | `/api/auth/me` | JWT | Return current authenticated user |
+| `GET` | `/api/test/protected` | JWT | Fan/admin test route |
+| `GET` | `/api/test/admin` | Admin | Admin-only test route (`403` for fans) |
+| `GET` | `/api/matches` | Public | List matches with computed scoreboards |
+| `GET` | `/api/matches/:id/balls?since=0` | Public | Ascending deliveries after `since` + scoreboard |
+| `POST` | `/api/matches/:id/predictions` | JWT | Submit over-runs bucket (`0-5`, `6-10`, `11+`) |
+| `GET` | `/api/matches/:id/leaderboard` | JWT | Deterministic leaderboard from persisted data |
+| `POST` | `/api/matches/:id/chat` | JWT | Moderated chat submit (`400` if blocked) |
+| `GET` | `/api/matches/:id/chat?limit=50` | JWT | Chronological chat history |
+| `POST` | `/api/matches/:id/ask` | JWT | DB-grounded match Q&A (`{ answer, source, stats }`) |
+| `POST` | `/api/matches/:id/simulate` | Admin | Simulator control (`start`, `tick`, `stop`, `status`) |
 
-- **`GET /api/matches`** (Public)
-  - Lists all matches ordered by `createdAt` desc with live scoreboards calculated from persisted `Ball` documents (`runs`, `runsOffBat`, `extras`, `wickets`, `legalBalls`, `totalDeliveries`, `overs` in cricket notation e.g. `5.2`, `runRate`, `lastSequence`).
+### Socket.IO Protocol (`path: '/ws'`)
+- URL: `<VITE_API_URL>` with `path: '/ws'`
+- Query: `matchId` (default `demo`), `since` (default `0`)
+- Auth: `auth: { token: '<JWT>' }` (or `Authorization: Bearer <JWT>` header)
+- Events: `'ball'` (`{ type: 'ball', seq, matchId, ball, scoreboard }`), `'chat'` (`{ type: 'chat', matchId, message }`), `'sync_complete'`, `'stream_error'`
 
-- **`GET /api/matches/:id/balls?since=0`** (Public)
-  - Returns persisted deliveries for match `:id` with `sequence > since` in strictly ascending order, plus the full current-innings `scoreboard`.
-  - Errors: `400` invalid match ID or non-integer/negative `since`, `404` unknown match.
+## Environment Variable Checklist
 
-## Real-Time Streaming Protocol (Socket.IO at `/ws`)
+See [.env.example](file:///c:/Users/shrav/OneDrive/Desktop/krikbuzz-live/.env.example) for the complete annotated template.
 
-The server uses **Socket.IO v4** (WebSocket + HTTP long-polling fallback) mounted at custom path **`/ws`** (not `/socket.io`) to match the `/ws?matchId=demo&since=<seq>` contract.
+**Backend (`server/.env` / Render):**
+- Required: `MONGODB_URI`, `JWT_SECRET` (32+ random chars), `CLIENT_URL` (exact frontend origin, no trailing slash)
+- Runtime defaults: `PORT` (`5000` local / `10000` Render), `NODE_ENV`, `JWT_EXPIRES_IN` (`7d`)
+- Admin seed only: `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`
+- Optional AI: `LLM_PROVIDER`, `GEMINI_API_KEY` (or `LLM_API_KEY`), `LLM_MODEL`, `LLM_BASE_URL`, `AI_TIMEOUT_MS`, `AI_COMMENTARY_ALL_BALLS`, `AI_MIN_INTERVAL_MS`
 
-### Connection Example (`socket.io-client`)
+**Frontend (`client/.env` / Vercel):**
+- `VITE_API_URL` (exact backend URL, no trailing slash). **Never put secrets in `VITE_*` variables.**
 
-```ts
-import { io } from 'socket.io-client';
+## Production Deployment Guide
 
-const socket = io('http://localhost:5000', {
-  path: '/ws',
-  query: {
-    matchId: 'demo',
-    since: '0',
-  },
-  auth: {
-    token: '<JWT_TOKEN>',
-  },
-});
+Deployment configs are included ([render.yaml](file:///c:/Users/shrav/OneDrive/Desktop/krikbuzz-live/render.yaml) and [client/vercel.json](file:///c:/Users/shrav/OneDrive/Desktop/krikbuzz-live/client/vercel.json)).
 
-socket.on('ball', (msg) => {
-  // { type: 'ball', seq: 1, matchId: 'demo', ball: { ... }, scoreboard: { ... } }
-  console.log(msg.seq, msg.ball, msg.scoreboard);
-});
+### 1. MongoDB Atlas Production Setup
+1. Create or reuse a MongoDB Atlas cluster and database user with least-privilege `readWrite` access to `krikbuzz-live`.
+2. In **Network Access**, allow your Render service's outbound IPs (or `0.0.0.0/0` temporarily for initial assessment deployment).
+3. Copy the SRV connection string for `MONGODB_URI`.
 
-socket.on('sync_complete', ({ matchId, lastSequence }) => {
-  console.log(`Caught up on ${matchId} at seq ${lastSequence}`);
-});
-```
+### 2. Deploy Backend (Render)
+1. Push this repo to GitHub.
+2. In Render → **New → Blueprint** (or **Web Service**) pointing to this repository (`render.yaml` auto-configures `rootDir: server`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`).
+3. Set secret environment variables (`MONGODB_URI`, `JWT_SECRET`, `ADMIN_*`, optional `GEMINI_API_KEY`). Set `CLIENT_URL` to your deployed frontend URL (after step 3).
+4. Once live, run `npm run seed` once via Render Shell (or locally pointing at prod `MONGODB_URI`) to create the admin account securely.
+5. Verify `GET https://<your-backend-url>/api/health` returns `{"status":"ok"}`.
 
-- **Authentication**: Existing JWT passed in `handshake.auth.token` or `Authorization: Bearer <token>` header. Query-string tokens are intentionally not accepted to prevent token leakage in logs. Unauthenticated, expired, or deleted-user tokens are rejected during handshake.
-- **Query Parameters**:
-  - `matchId` (optional, defaults to `demo`): must match an existing match document.
-  - `since` (optional, defaults to `0`): non-negative integer sequence; server replays all persisted deliveries with `sequence > since` in ascending order.
-- **Server-to-Client Events**:
-  - `ball`: `{ type: "ball", seq: number, matchId: string, ball: BallDTO, scoreboard: ScoreboardDTO }`
-  - `sync_complete`: `{ matchId: string, lastSequence: number }` (sent when replay + buffered live drain finishes)
-  - `stream_error`: `{ error: string }` (sent if replay encounters a server error before disconnecting)
-- **Race-Free Replay**: Each connected socket registers in memory *before* querying MongoDB for replay. Any newly persisted live deliveries broadcast during replay are buffered and drained synchronously after replay with a monotonic `seq > lastSentSeq` guard, preventing lost, duplicate, or out-of-order deliveries.
-- **Automatic Simulator**: When the backend starts, `startBallSimulator()` sets match `demo` to `live` and persists one realistic delivery every **3 seconds** (dot, 1, 2, 3, 4, 6, wide, no-ball, or wicket capped at 10 per innings) to MongoDB *before* broadcasting it. Duplicate concurrent starts are ignored.
-
-## Running Automated API Verification
-
-With `server/.env` configured:
-
-```bash
-cd server
-
-# Seed demo match idempotently
-npm run seed:demo
-
-# Day 2 Step 1: Match/Ball model, overs, scoreboard, REST verification (12 checks)
-npm run verify:matches
-
-# Day 2 Step 2: Live simulator & authenticated Socket.IO /ws verification (10 checks)
-npm run verify:live
-
-# Day 1 Auth checks (run while `npm run dev` or `npm start` is running)
-npm run verify
-```
+### 3. Deploy Frontend (Vercel)
+1. In Vercel → **Add New Project** → import this GitHub repository.
+2. Set **Root Directory** to `client`.
+3. Build Command: `npm run build`, Output Directory: `dist` (`client/vercel.json` handles SPA rewrites).
+4. Add environment variable: `VITE_API_URL=https://<your-backend-url>`.
+5. Deploy, then copy the live Vercel URL back into Render's `CLIENT_URL` env var and redeploy backend so CORS & Socket.IO accept the production origin.

@@ -38,6 +38,8 @@ export const DISMISSAL_TYPES: readonly DismissalType[] = [
   'timed-out',
 ] as const;
 
+export type CommentarySource = 'llm' | 'fallback';
+
 export interface IBall extends Document {
   matchId: string;
   sequence: number;
@@ -51,6 +53,11 @@ export interface IBall extends Document {
   isWicket: boolean;
   dismissalType: DismissalType;
   isLegalDelivery: boolean;
+  strikerId?: string;
+  nonStrikerId?: string;
+  bowlerId?: string;
+  commentary?: string;
+  commentarySource?: CommentarySource;
   timestamp: Date;
 }
 
@@ -152,6 +159,32 @@ const ballSchema = new Schema<IBall>(
       type: Boolean,
       required: true,
       default: true,
+    },
+    strikerId: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
+    nonStrikerId: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
+    bowlerId: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
+    commentary: {
+      type: String,
+      trim: true,
+      maxlength: [400, 'Commentary must be at most 400 characters long.'],
+      default: undefined,
+    },
+    commentarySource: {
+      type: String,
+      enum: ['llm', 'fallback'],
+      default: undefined,
     },
     timestamp: {
       type: Date,

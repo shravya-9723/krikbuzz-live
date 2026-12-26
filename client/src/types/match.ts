@@ -19,6 +19,35 @@ export interface TeamInfo {
   name: string;
 }
 
+export interface BatterStats {
+  id: string;
+  name: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  isStriker: boolean;
+}
+
+export interface BowlerStats {
+  id: string;
+  name: string;
+  overs: string;
+  legalBalls: number;
+  runsConceded: number;
+  wickets: number;
+  economy: number;
+}
+
+export interface ActivePlayers {
+  isFictionalDemo: true;
+  striker: BatterStats;
+  nonStriker: BatterStats;
+  batters: [BatterStats, BatterStats];
+  bowler: BowlerStats;
+}
+
 export interface Scoreboard {
   innings: number;
   runs: number;
@@ -30,6 +59,7 @@ export interface Scoreboard {
   overs: string;
   runRate: number;
   lastSequence: number;
+  players?: ActivePlayers;
 }
 
 export interface Match {
@@ -42,6 +72,8 @@ export interface Match {
   createdAt: string;
   updatedAt: string;
 }
+
+export type CommentarySource = 'llm' | 'fallback';
 
 export interface Ball {
   matchId: string;
@@ -56,6 +88,11 @@ export interface Ball {
   isWicket: boolean;
   dismissalType: DismissalType;
   isLegalDelivery: boolean;
+  strikerId?: string;
+  nonStrikerId?: string;
+  bowlerId?: string;
+  commentary?: string;
+  commentarySource?: CommentarySource;
   timestamp: string;
 }
 
@@ -136,4 +173,36 @@ export interface ChatStreamMessage {
   type: 'chat';
   matchId: string;
   message: ChatMessage;
+}
+
+export interface AskMatchResponse {
+  matchId: string;
+  answer: string;
+  source: CommentarySource;
+  stats: {
+    score: string;
+    overs: string;
+    runRate: number;
+    status: string;
+  };
+}
+
+export type SimulateAction = 'start' | 'tick' | 'stop' | 'status';
+
+export interface SimulatorStatus {
+  running: boolean;
+  matchId: string;
+  intervalMs: number;
+  lastSequence: number;
+  emittedCount: number;
+}
+
+export interface SimulateResponse {
+  action: SimulateAction;
+  message?: string;
+  started?: boolean;
+  alreadyRunning?: boolean;
+  ball?: Ball;
+  scoreboard?: Scoreboard;
+  status: SimulatorStatus;
 }

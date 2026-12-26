@@ -1,5 +1,39 @@
-import type { IBall, ExtraType, DismissalType } from '../models/Ball';
+import type { IBall, ExtraType, DismissalType, CommentarySource } from '../models/Ball';
 import type { IMatch, ITeamInfo, MatchStatus } from '../models/Match';
+
+export interface PlayerIdentityDTO {
+  id: string;
+  name: string;
+}
+
+export interface BatterStatsDTO {
+  id: string;
+  name: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  isStriker: boolean;
+}
+
+export interface BowlerStatsDTO {
+  id: string;
+  name: string;
+  overs: string;
+  legalBalls: number;
+  runsConceded: number;
+  wickets: number;
+  economy: number;
+}
+
+export interface ActivePlayersDTO {
+  isFictionalDemo: true;
+  striker: BatterStatsDTO;
+  nonStriker: BatterStatsDTO;
+  batters: [BatterStatsDTO, BatterStatsDTO];
+  bowler: BowlerStatsDTO;
+}
 
 export interface ScoreboardDTO {
   innings: number;
@@ -12,6 +46,7 @@ export interface ScoreboardDTO {
   overs: string;
   runRate: number;
   lastSequence: number;
+  players?: ActivePlayersDTO;
 }
 
 export interface MatchDTO {
@@ -38,6 +73,11 @@ export interface BallDTO {
   isWicket: boolean;
   dismissalType: DismissalType;
   isLegalDelivery: boolean;
+  strikerId?: string;
+  nonStrikerId?: string;
+  bowlerId?: string;
+  commentary?: string;
+  commentarySource?: CommentarySource;
   timestamp: Date;
 }
 
@@ -60,6 +100,11 @@ export type BallRecord = Pick<
   | 'isWicket'
   | 'dismissalType'
   | 'isLegalDelivery'
+  | 'strikerId'
+  | 'nonStrikerId'
+  | 'bowlerId'
+  | 'commentary'
+  | 'commentarySource'
   | 'timestamp'
 >;
 
@@ -96,6 +141,11 @@ export function toBallDTO(ball: BallRecord): BallDTO {
     isWicket: ball.isWicket,
     dismissalType: ball.dismissalType,
     isLegalDelivery: ball.isLegalDelivery,
+    ...(ball.strikerId ? { strikerId: ball.strikerId } : {}),
+    ...(ball.nonStrikerId ? { nonStrikerId: ball.nonStrikerId } : {}),
+    ...(ball.bowlerId ? { bowlerId: ball.bowlerId } : {}),
+    ...(ball.commentary ? { commentary: ball.commentary } : {}),
+    ...(ball.commentarySource ? { commentarySource: ball.commentarySource } : {}),
     timestamp: ball.timestamp,
   };
 }
